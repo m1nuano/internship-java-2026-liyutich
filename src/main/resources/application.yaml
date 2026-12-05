@@ -11,6 +11,18 @@ spring:
       ddl-auto: validate
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        "[max.block.ms]": 3000
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    username: ${RABBITMQ_USERNAME:travel}
+    password: ${RABBITMQ_PASSWORD:travel}
+    connection-timeout: 3s
   cloud:
     openfeign:
       client:
@@ -23,6 +35,9 @@ notification-service:
   enabled: true
   url: ${NOTIFICATION_SERVICE_URL:http://localhost:8081}
 
+notification-messaging:
+  enabled: true
+
 service-logging:
   enabled: true
   level: INFO
@@ -32,6 +47,9 @@ logging:
     com.demo.logging: ${service-logging.level:INFO}
 
 management:
+  health:
+    rabbit:
+      enabled: ${notification-messaging.enabled}
   endpoints:
     web:
       exposure:

@@ -8,3 +8,6 @@ spring:
 
 notification-service:
   enabled: false
+
+notification-messaging:
+  enabled: false
