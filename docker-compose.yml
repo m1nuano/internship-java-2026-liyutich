@@ -1,3 +1,19 @@
+x-common: &kafka-image
+  image: bitnamilegacy/kafka:3.3.2
+  restart: always
+  networks:
+    - messaging
+
+x-kafka-environment: &kafka-environment
+  KAFKA_ENABLE_KRAFT: "yes"
+  ALLOW_PLAINTEXT_LISTENER: "yes"
+  KAFKA_KRAFT_CLUSTER_ID: ${KAFKA_CLUSTER_ID:-MkU3OEVBNTcwNTJENDM2Qg}
+  KAFKA_CFG_PROCESS_ROLES: controller,broker
+  KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 1@kafka-1:9091,2@kafka-2:9091,3@kafka-3:9091
+  KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT,INTERNAL:PLAINTEXT
+  KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
+  KAFKA_CFG_INTER_BROKER_LISTENER_NAME: INTERNAL
+
 services:
   travel-service:
     build: .
@@ -7,9 +23,22 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/travel_request_system
       DB_USERNAME: postgres
       DB_PASSWORD: postgres
-      NOTIFICATION_SERVICE_URL: ${NOTIFICATION_SERVICE_URL:-http://host.docker.internal:8081}
+      NOTIFICATION_SERVICE_URL: ${NOTIFICATION_SERVICE_URL:-http://notification-service:8081}
+      KAFKA_BOOTSTRAP_SERVERS: kafka-1:9090,kafka-2:9090,kafka-3:9090
+      RABBITMQ_HOST: rabbitmq
+    networks:
+      - default
+      - messaging
     depends_on:
       postgres:
+        condition: service_healthy
+      kafka-1:
+        condition: service_healthy
+      kafka-2:
+        condition: service_healthy
+      kafka-3:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
   postgres:
@@ -28,5 +57,82 @@ services:
       timeout: 5s
       retries: 10
 
+  kafka-1:
+    <<: *kafka-image
+    ports:
+      - "127.0.0.1:${KAFKA_1_EXPOSED_PORT:-9092}:9092"
+    environment:
+      <<: *kafka-environment
+      KAFKA_CFG_NODE_ID: 1
+      KAFKA_CFG_LISTENERS: INTERNAL://:9090,CONTROLLER://:9091,EXTERNAL://:9092
+      KAFKA_CFG_ADVERTISED_LISTENERS: INTERNAL://kafka-1:9090,EXTERNAL://${KAFKA_ADVERTISED_HOST:-localhost}:${KAFKA_1_EXPOSED_PORT:-9092}
+    volumes:
+      - kafka-1:/bitnami/kafk3a
+    healthcheck:
+      test: ["CMD", "/opt/bitnami/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "kafka-1:9090"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  kafka-2:
+    <<: *kafka-image
+    ports:
+      - "127.0.0.1:${KAFKA_2_EXPOSED_PORT:-9094}:9094"
+    environment:
+      <<: *kafka-environment
+      KAFKA_CFG_NODE_ID: 2
+      KAFKA_CFG_LISTENERS: INTERNAL://:9090,CONTROLLER://:9091,EXTERNAL://:9094
+      KAFKA_CFG_ADVERTISED_LISTENERS: INTERNAL://kafka-2:9090,EXTERNAL://${KAFKA_ADVERTISED_HOST:-localhost}:${KAFKA_2_EXPOSED_PORT:-9094}
+    volumes:
+      - kafka-2:/bitnami/kafka
+    healthcheck:
+      test: ["CMD", "/opt/bitnami/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "kafka-2:9090"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  kafka-3:
+    <<: *kafka-image
+    ports:
+      - "127.0.0.1:${KAFKA_3_EXPOSED_PORT:-9096}:9096"
+    environment:
+      <<: *kafka-environment
+      KAFKA_CFG_NODE_ID: 3
+      KAFKA_CFG_LISTENERS: INTERNAL://:9090,CONTROLLER://:9091,EXTERNAL://:9096
+      KAFKA_CFG_ADVERTISED_LISTENERS: INTERNAL://kafka-3:9090,EXTERNAL://${KAFKA_ADVERTISED_HOST:-localhost}:${KAFKA_3_EXPOSED_PORT:-9096}
+    volumes:
+      - kafka-3:/bitnami/kafka
+    healthcheck:
+      test: ["CMD", "/opt/bitnami/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "kafka-3:9090"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  rabbitmq:
+    image: rabbitmq:4.2-alpine
+    ports:
+      - "127.0.0.1:5672:5672"
+    environment:
+      RABBITMQ_DEFAULT_USER: travel
+      RABBITMQ_DEFAULT_PASS: travel
+    networks:
+      - messaging
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
 volumes:
   postgres_data:
+  kafka-1:
+  kafka-2:
+  kafka-3:
+
+networks:
+  messaging:
+    name: senla-messaging
+    external: true
