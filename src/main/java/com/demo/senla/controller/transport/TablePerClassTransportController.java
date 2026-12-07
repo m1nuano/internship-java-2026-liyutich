@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/transports/table-per-class")
+@RequestMapping("/api/v1/transports/table-per-class")
 @RequiredArgsConstructor
 public class TablePerClassTransportController {
 

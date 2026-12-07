@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/transports/joined")
+@RequestMapping("/api/v1/transports/joined")
 @RequiredArgsConstructor
 public class JoinedTransportController {
 

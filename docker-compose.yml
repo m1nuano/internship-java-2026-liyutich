@@ -8,6 +8,9 @@ services:
       DB_USERNAME: postgres
       DB_PASSWORD: postgres
       NOTIFICATION_SERVICE_URL: ${NOTIFICATION_SERVICE_URL:-http://host.docker.internal:8081}
+      SECURITY_ADMIN_PASSWORD: ${SECURITY_ADMIN_PASSWORD:-}
+      JWT_SECRET: ${JWT_SECRET:-}
+      JWT_TTL: ${JWT_TTL:-30m}
     depends_on:
       postgres:
         condition: service_healthy

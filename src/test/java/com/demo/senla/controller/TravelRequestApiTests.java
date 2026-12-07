@@ -2,13 +2,18 @@ package com.demo.senla.controller;
 
 import com.demo.logging.ServiceLoggingAspect;
 import com.demo.senla.PostgresTestContainerConfig;
+import com.demo.senla.config.SecurityConfig;
 import com.demo.senla.dto.DepartmentDto;
 import com.demo.senla.dto.DepartmentTransferRequest;
 import com.demo.senla.dto.EmployeeDto;
 import com.demo.senla.dto.TravelRequestDto;
 import com.demo.senla.entity.TravelRequestStatus;
 import com.demo.senla.exception.ApiError;
+import com.demo.senla.security.AuthController.CsrfResponse;
+import com.demo.senla.security.AuthController.LoginRequest;
+import com.demo.senla.security.SecurityProperties;
 import com.demo.senla.service.TravelRequestService;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -18,6 +23,7 @@ import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -50,6 +56,36 @@ class TravelRequestApiTests extends PostgresTestContainerConfig {
     private Long departmentId;
     private Long employeeId;
 
+    @BeforeAll
+    static void authenticate(@Autowired TestRestTemplate restTemplate, @Autowired SecurityProperties securityProperties) {
+        var loginCsrf = restTemplate.getForEntity("/api/v1/auth/csrf", CsrfResponse.class);
+        assertNotNull(loginCsrf.getBody());
+        var loginHeaders = new HttpHeaders();
+        loginHeaders.set(HttpHeaders.COOKIE, responseCookie(loginCsrf, "XSRF-TOKEN"));
+        loginHeaders.set(loginCsrf.getBody().headerName(), loginCsrf.getBody().token());
+        var login = restTemplate.postForEntity("/api/v1/auth/login",
+                new HttpEntity<>(new LoginRequest("admin", securityProperties.adminPassword()), loginHeaders), Void.class);
+        assertEquals(HttpStatus.OK, login.getStatusCode());
+        String jwtCookie = responseCookie(login, SecurityConfig.ACCESS_TOKEN_COOKIE);
+
+        var csrf = restTemplate.getForEntity("/api/v1/auth/csrf", CsrfResponse.class);
+        assertNotNull(csrf.getBody());
+        String cookies = jwtCookie + "; " + responseCookie(csrf, "XSRF-TOKEN");
+        restTemplate.getRestTemplate().getInterceptors().add((request, body, execution) -> {
+            request.getHeaders().set(HttpHeaders.COOKIE, cookies);
+            request.getHeaders().set(csrf.getBody().headerName(), csrf.getBody().token());
+            return execution.execute(request, body);
+        });
+    }
+
+    private static String responseCookie(ResponseEntity<?> response, String name) {
+        return response.getHeaders().getOrEmpty(HttpHeaders.SET_COOKIE).stream()
+                .filter(cookie -> cookie.startsWith(name + "="))
+                .map(cookie -> cookie.split(";", 2)[0])
+                .findFirst()
+                .orElseThrow();
+    }
+
     @BeforeEach
     void setUp() {
         jdbcTemplate.update("delete from request_history");
@@ -58,7 +94,7 @@ class TravelRequestApiTests extends PostgresTestContainerConfig {
         jdbcTemplate.update("delete from departments");
 
         departmentId = createDepartment("Engineering", "ENG").id();
-        ResponseEntity<EmployeeDto> employee = restTemplate.postForEntity("/api/employees",
+        ResponseEntity<EmployeeDto> employee = restTemplate.postForEntity("/api/v1/employees",
                 new EmployeeDto(null, "Test Employee", "api@example.com", "Java Developer",
                         departmentId, LocalDate.of(2024, 1, 1)), EmployeeDto.class);
         assertEquals(HttpStatus.CREATED, employee.getStatusCode());
@@ -114,13 +150,13 @@ class TravelRequestApiTests extends PostgresTestContainerConfig {
         TravelRequestDto created = createRequest(status, "Berlin");
         double before = metric("travel.requests.status.changed");
 
-        ResponseEntity<ApiError> response = restTemplate.exchange("/api/travel-requests/{id}", HttpMethod.PUT,
+        ResponseEntity<ApiError> response = restTemplate.exchange("/api/v1/travel-requests/{id}", HttpMethod.PUT,
                 new HttpEntity<>(request(TravelRequestStatus.DRAFT, "Changed")), ApiError.class, created.id());
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertNotNull(response.getBody());
         assertEquals("Travel request in status " + status + " cannot be changed", response.getBody().message());
-        TravelRequestDto saved = restTemplate.getForObject("/api/travel-requests/{id}", TravelRequestDto.class, created.id());
+        TravelRequestDto saved = restTemplate.getForObject("/api/v1/travel-requests/{id}", TravelRequestDto.class, created.id());
         assertNotNull(saved);
         assertEquals(status, saved.status());
         assertEquals("Berlin", saved.destination());
@@ -144,7 +180,7 @@ class TravelRequestApiTests extends PostgresTestContainerConfig {
         jdbcTemplate.execute("alter table request_history add constraint test_reject_status_change "
                 + "check (new_status <> 'SUBMITTED')");
         try {
-            ResponseEntity<ApiError> response = restTemplate.exchange("/api/travel-requests/{id}", HttpMethod.PUT,
+            ResponseEntity<ApiError> response = restTemplate.exchange("/api/v1/travel-requests/{id}", HttpMethod.PUT,
                     new HttpEntity<>(request(TravelRequestStatus.SUBMITTED, "Changed")), ApiError.class, created.id());
             assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
             assertEquals("DRAFT", jdbcTemplate.queryForObject(
@@ -177,7 +213,7 @@ class TravelRequestApiTests extends PostgresTestContainerConfig {
                 LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 21), "Visit partner office",
                 null, null, null, new BigDecimal("500.00"));
 
-        ResponseEntity<ApiError> response = restTemplate.postForEntity("/api/travel-requests", invalid, ApiError.class);
+        ResponseEntity<ApiError> response = restTemplate.postForEntity("/api/v1/travel-requests", invalid, ApiError.class);
 
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
         assertEquals(0, jdbcTemplate.queryForObject("select count(*) from travel_requests", Integer.class));
@@ -190,7 +226,7 @@ class TravelRequestApiTests extends PostgresTestContainerConfig {
         TravelRequestDto second = createRequest(TravelRequestStatus.DRAFT, "Berlin B");
         createRequest(TravelRequestStatus.SUBMITTED, "Paris");
 
-        JsonNode page = restTemplate.getForObject("/api/travel-requests?status=DRAFT&destination=berlin"
+        JsonNode page = restTemplate.getForObject("/api/v1/travel-requests?status=DRAFT&destination=berlin"
                         + "&departmentId={department}&employeeId={employee}&startFrom=2026-11-20&endTo=2026-11-21"
                         + "&minCost=400&maxCost=600&page=0&size=1&sort=id,desc",
                 JsonNode.class, departmentId, employeeId);
@@ -205,7 +241,7 @@ class TravelRequestApiTests extends PostgresTestContainerConfig {
     @Test
     void invalidSortPropertyReturnsBadRequest() {
         ResponseEntity<ApiError> response = restTemplate.getForEntity(
-                "/api/travel-requests?sort=unknownProperty,asc", ApiError.class);
+                "/api/v1/travel-requests?sort=unknownProperty,asc", ApiError.class);
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertNotNull(response.getBody());
         assertEquals("Invalid filter or sort property", response.getBody().message());
@@ -217,7 +253,7 @@ class TravelRequestApiTests extends PostgresTestContainerConfig {
         TravelRequestDto draft = createRequest(TravelRequestStatus.DRAFT, "Berlin");
         TravelRequestDto approved = createRequest(TravelRequestStatus.APPROVED, "Paris");
 
-        ResponseEntity<Void> response = restTemplate.exchange("/api/employees/jdbc/{id}/department", HttpMethod.PUT,
+        ResponseEntity<Void> response = restTemplate.exchange("/api/v1/employees/jdbc/{id}/department", HttpMethod.PUT,
                 new HttpEntity<>(new DepartmentTransferRequest(newDepartment)), Void.class, employeeId);
 
         assertEquals(HttpStatus.NO_CONTENT, response.getStatusCode());
@@ -231,7 +267,7 @@ class TravelRequestApiTests extends PostgresTestContainerConfig {
 
     @Test
     void jdbcTransferOfMissingEmployeeReturnsNotFound() {
-        ResponseEntity<ApiError> response = restTemplate.exchange("/api/employees/jdbc/{id}/department", HttpMethod.PUT,
+        ResponseEntity<ApiError> response = restTemplate.exchange("/api/v1/employees/jdbc/{id}/department", HttpMethod.PUT,
                 new HttpEntity<>(new DepartmentTransferRequest(departmentId)), ApiError.class, Long.MAX_VALUE);
 
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
@@ -243,7 +279,7 @@ class TravelRequestApiTests extends PostgresTestContainerConfig {
     void jdbcTransferToMissingDepartmentReturnsNotFound() {
         TravelRequestDto draft = createRequest(TravelRequestStatus.DRAFT, "Berlin");
 
-        ResponseEntity<ApiError> response = restTemplate.exchange("/api/employees/jdbc/{id}/department", HttpMethod.PUT,
+        ResponseEntity<ApiError> response = restTemplate.exchange("/api/v1/employees/jdbc/{id}/department", HttpMethod.PUT,
                 new HttpEntity<>(new DepartmentTransferRequest(Long.MAX_VALUE)), ApiError.class, employeeId);
 
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
@@ -263,7 +299,7 @@ class TravelRequestApiTests extends PostgresTestContainerConfig {
         jdbcTemplate.execute("alter table travel_requests add constraint test_reject_api_transfer "
                 + "check (id <> " + draft.id() + " or department_id = " + departmentId + ")");
         try {
-            ResponseEntity<ApiError> response = restTemplate.exchange("/api/employees/jdbc/{id}/department", HttpMethod.PUT,
+            ResponseEntity<ApiError> response = restTemplate.exchange("/api/v1/employees/jdbc/{id}/department", HttpMethod.PUT,
                     new HttpEntity<>(new DepartmentTransferRequest(newDepartment)), ApiError.class, employeeId);
 
             assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
@@ -297,16 +333,16 @@ class TravelRequestApiTests extends PostgresTestContainerConfig {
         JsonNode api = restTemplate.getForObject("/v3/api-docs", JsonNode.class);
         assertNotNull(api);
         assertEquals("Travel Service API", api.path("info").path("title").asText());
-        assertTrue(api.path("paths").has("/api/travel-requests"));
-        assertTrue(api.path("paths").has("/api/employees/jdbc/{id}/department"));
-        assertTrue(api.path("paths").has("/api/transports/joined"));
+        assertTrue(api.path("paths").has("/api/v1/travel-requests"));
+        assertTrue(api.path("paths").has("/api/v1/employees/jdbc/{id}/department"));
+        assertTrue(api.path("paths").has("/api/v1/transports/joined"));
         assertFalse(api.toString().contains("\"CANCELLED\""));
         assertEquals(HttpStatus.OK, restTemplate.getForEntity("/swagger-ui/index.html", String.class).getStatusCode());
     }
 
     private DepartmentDto createDepartment(String name, String code) {
         ResponseEntity<DepartmentDto> response = restTemplate.postForEntity(
-                "/api/departments", new DepartmentDto(null, name, code), DepartmentDto.class);
+                "/api/v1/departments", new DepartmentDto(null, name, code), DepartmentDto.class);
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
         assertNotNull(response.getBody());
         return response.getBody();
@@ -320,14 +356,14 @@ class TravelRequestApiTests extends PostgresTestContainerConfig {
 
     private TravelRequestDto createRequest(TravelRequestStatus status, String destination) {
         ResponseEntity<TravelRequestDto> response = restTemplate.postForEntity(
-                "/api/travel-requests", request(status, destination), TravelRequestDto.class);
+                "/api/v1/travel-requests", request(status, destination), TravelRequestDto.class);
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
         assertNotNull(response.getBody());
         return response.getBody();
     }
 
     private ResponseEntity<TravelRequestDto> update(Long id, TravelRequestStatus status, String destination) {
-        return restTemplate.exchange("/api/travel-requests/{id}", HttpMethod.PUT,
+        return restTemplate.exchange("/api/v1/travel-requests/{id}", HttpMethod.PUT,
                 new HttpEntity<>(request(status, destination)), TravelRequestDto.class, id);
     }
 

@@ -23,6 +23,12 @@ notification-service:
   enabled: true
   url: ${NOTIFICATION_SERVICE_URL:http://localhost:8081}
 
+app:
+  security:
+    admin-password: ${SECURITY_ADMIN_PASSWORD:}
+    jwt-secret: ${JWT_SECRET:}
+    token-ttl: ${JWT_TTL:30m}
+
 service-logging:
   enabled: true
   level: INFO
