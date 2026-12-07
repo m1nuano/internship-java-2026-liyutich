@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/transports/single-table")
+@RequestMapping("/api/v1/transports/single-table")
 @RequiredArgsConstructor
 public class SingleTableTransportController {
 

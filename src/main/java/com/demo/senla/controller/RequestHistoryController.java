@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/request-history")
+@RequestMapping("/api/v1/request-history")
 @RequiredArgsConstructor
 public class RequestHistoryController {
 
