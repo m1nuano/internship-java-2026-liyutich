@@ -26,6 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -101,7 +102,7 @@ public class TravelRequestService {
             history.setNewStatus(savedRequest.getStatus());
             requestHistoryRepository.save(history);
             eventPublisher.publishEvent(new TravelRequestStatusChangedEvent(
-                    savedRequest.getId(), oldStatus, savedRequest.getStatus()));
+                    savedRequest.getId(), oldStatus, savedRequest.getStatus(), UUID.randomUUID()));
         }
 
         return travelRequestMapper.toDto(savedRequest);
