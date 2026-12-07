@@ -20,7 +20,8 @@ public class TravelRequestNotificationListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onStatusChanged(TravelRequestStatusChangedEvent event) {
         try {
-            notificationClient.send(new StatusChangeNotification(event.requestId(), event.oldStatus(), event.newStatus()));
+            notificationClient.send(new StatusChangeNotification(
+                    event.requestId(), event.oldStatus(), event.newStatus(), event.eventId()));
         } catch (FeignException exception) {
             log.warn("Could not send status notification for travel request {}: {}",
                     event.requestId(), exception.getMessage());

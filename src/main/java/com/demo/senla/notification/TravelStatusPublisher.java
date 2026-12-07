@@ -24,7 +24,7 @@ public class TravelStatusPublisher {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onStatusChanged(TravelRequestStatusChangedEvent event) {
         String message = objectMapper.writeValueAsString(
-                new StatusChangeNotification(event.requestId(), event.oldStatus(), event.newStatus()));
+                new StatusChangeNotification(event.requestId(), event.oldStatus(), event.newStatus(), event.eventId()));
 
         KafkaException kafkaFailure = null;
         try {

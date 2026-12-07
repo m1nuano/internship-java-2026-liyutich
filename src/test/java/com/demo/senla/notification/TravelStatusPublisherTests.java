@@ -29,6 +29,7 @@ import java.util.Map;
 
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -65,9 +66,13 @@ class TravelStatusPublisherTests extends PostgresTestContainerConfig {
         travelRequestService.update(id, request(TravelRequestStatus.DRAFT));
         travelRequestService.update(id, request(TravelRequestStatus.SUBMITTED));
 
-        String expected = objectMapper.writeValueAsString(
-                new StatusChangeNotification(id, TravelRequestStatus.DRAFT, TravelRequestStatus.SUBMITTED));
-        assertEquals(expected, rabbitTemplate.receiveAndConvert(StatusMessagingConfig.QUEUE, 10_000));
+        String rabbitMessage = (String) rabbitTemplate.receiveAndConvert(StatusMessagingConfig.QUEUE, 10_000);
+        assertNotNull(rabbitMessage);
+        var notification = objectMapper.readValue(rabbitMessage, StatusChangeNotification.class);
+        assertEquals(id, notification.travelRequestId());
+        assertEquals(TravelRequestStatus.DRAFT, notification.oldStatus());
+        assertEquals(TravelRequestStatus.SUBMITTED, notification.newStatus());
+        assertNotNull(notification.eventId());
         assertNull(rabbitTemplate.receiveAndConvert(StatusMessagingConfig.QUEUE));
 
         try (var consumer = new KafkaConsumer<String, String>(Map.of(
@@ -82,7 +87,7 @@ class TravelStatusPublisherTests extends PostgresTestContainerConfig {
                 var records = consumer.poll(Duration.ofMillis(500)).records(partition);
                 assertEquals(1, records.size());
                 assertEquals(id.toString(), records.getFirst().key());
-                assertEquals(expected, records.getFirst().value());
+                assertEquals(rabbitMessage, records.getFirst().value());
             });
         }
     }
