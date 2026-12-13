@@ -18,9 +18,8 @@ public class OpenApiConfig {
                         .title("Travel Service API")
                         .version("1.0")
                         .description("Employees, departments, travel requests and transport"))
-                .components(new Components().addSecuritySchemes("cookieAuth",
-                        new SecurityScheme().type(SecurityScheme.Type.APIKEY).in(SecurityScheme.In.COOKIE)
-                                .name(SecurityConfig.ACCESS_TOKEN_COOKIE)))
-                .addSecurityItem(new SecurityRequirement().addList("cookieAuth"));
+                .components(new Components().addSecuritySchemes("bearerAuth",
+                        new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT")))
+                .addSecurityItem(new SecurityRequirement().addList("bearerAuth"));
     }
 }

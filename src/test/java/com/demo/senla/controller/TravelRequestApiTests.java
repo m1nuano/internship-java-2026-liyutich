@@ -2,15 +2,14 @@ package com.demo.senla.controller;
 
 import com.demo.logging.ServiceLoggingAspect;
 import com.demo.senla.PostgresTestContainerConfig;
-import com.demo.senla.config.SecurityConfig;
 import com.demo.senla.dto.DepartmentDto;
 import com.demo.senla.dto.DepartmentTransferRequest;
 import com.demo.senla.dto.EmployeeDto;
+import com.demo.senla.dto.LoginRequest;
+import com.demo.senla.dto.LoginResponse;
 import com.demo.senla.dto.TravelRequestDto;
 import com.demo.senla.entity.TravelRequestStatus;
 import com.demo.senla.exception.ApiError;
-import com.demo.senla.security.AuthController.CsrfResponse;
-import com.demo.senla.security.AuthController.LoginRequest;
 import com.demo.senla.security.SecurityProperties;
 import com.demo.senla.service.TravelRequestService;
 import org.junit.jupiter.api.BeforeAll;
@@ -23,7 +22,6 @@ import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -58,32 +56,15 @@ class TravelRequestApiTests extends PostgresTestContainerConfig {
 
     @BeforeAll
     static void authenticate(@Autowired TestRestTemplate restTemplate, @Autowired SecurityProperties securityProperties) {
-        var loginCsrf = restTemplate.getForEntity("/api/v1/auth/csrf", CsrfResponse.class);
-        assertNotNull(loginCsrf.getBody());
-        var loginHeaders = new HttpHeaders();
-        loginHeaders.set(HttpHeaders.COOKIE, responseCookie(loginCsrf, "XSRF-TOKEN"));
-        loginHeaders.set(loginCsrf.getBody().headerName(), loginCsrf.getBody().token());
         var login = restTemplate.postForEntity("/api/v1/auth/login",
-                new HttpEntity<>(new LoginRequest("admin", securityProperties.adminPassword()), loginHeaders), Void.class);
+                new LoginRequest("admin", securityProperties.adminPassword()), LoginResponse.class);
         assertEquals(HttpStatus.OK, login.getStatusCode());
-        String jwtCookie = responseCookie(login, SecurityConfig.ACCESS_TOKEN_COOKIE);
-
-        var csrf = restTemplate.getForEntity("/api/v1/auth/csrf", CsrfResponse.class);
-        assertNotNull(csrf.getBody());
-        String cookies = jwtCookie + "; " + responseCookie(csrf, "XSRF-TOKEN");
+        assertNotNull(login.getBody());
+        String accessToken = login.getBody().accessToken();
         restTemplate.getRestTemplate().getInterceptors().add((request, body, execution) -> {
-            request.getHeaders().set(HttpHeaders.COOKIE, cookies);
-            request.getHeaders().set(csrf.getBody().headerName(), csrf.getBody().token());
+            request.getHeaders().setBearerAuth(accessToken);
             return execution.execute(request, body);
         });
-    }
-
-    private static String responseCookie(ResponseEntity<?> response, String name) {
-        return response.getHeaders().getOrEmpty(HttpHeaders.SET_COOKIE).stream()
-                .filter(cookie -> cookie.startsWith(name + "="))
-                .map(cookie -> cookie.split(";", 2)[0])
-                .findFirst()
-                .orElseThrow();
     }
 
     @BeforeEach
