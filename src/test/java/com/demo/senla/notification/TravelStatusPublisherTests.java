@@ -45,6 +45,7 @@ class TravelStatusPublisherTests extends PostgresTestContainerConfig {
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private RabbitTemplate rabbitTemplate;
     @Autowired private ObjectMapper objectMapper;
+    @Autowired private StatusMessagingProperties messagingProperties;
 
     @DynamicPropertySource
     static void configureMessaging(DynamicPropertyRegistry registry) {
@@ -66,20 +67,20 @@ class TravelStatusPublisherTests extends PostgresTestContainerConfig {
         travelRequestService.update(id, request(TravelRequestStatus.DRAFT));
         travelRequestService.update(id, request(TravelRequestStatus.SUBMITTED));
 
-        String rabbitMessage = (String) rabbitTemplate.receiveAndConvert(StatusMessagingConfig.QUEUE, 10_000);
+        String rabbitMessage = (String) rabbitTemplate.receiveAndConvert(messagingProperties.queue(), 10_000);
         assertNotNull(rabbitMessage);
         var notification = objectMapper.readValue(rabbitMessage, StatusChangeNotification.class);
         assertEquals(id, notification.travelRequestId());
         assertEquals(TravelRequestStatus.DRAFT, notification.oldStatus());
         assertEquals(TravelRequestStatus.SUBMITTED, notification.newStatus());
         assertNotNull(notification.eventId());
-        assertNull(rabbitTemplate.receiveAndConvert(StatusMessagingConfig.QUEUE));
+        assertNull(rabbitTemplate.receiveAndConvert(messagingProperties.queue()));
 
         try (var consumer = new KafkaConsumer<String, String>(Map.of(
                 ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers(),
                 ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
                 ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class))) {
-            var partition = new TopicPartition(StatusMessagingConfig.TOPIC, 0);
+            var partition = new TopicPartition(messagingProperties.topic(), 0);
             consumer.assign(List.of(partition));
             consumer.seekToBeginning(List.of(partition));
 

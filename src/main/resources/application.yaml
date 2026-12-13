@@ -14,10 +14,15 @@ spring:
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
+      acks: all
+      retries: 3
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
       properties:
+        "[enable.idempotence]": true
         "[max.block.ms]": 3000
+        "[request.timeout.ms]": 5000
+        "[delivery.timeout.ms]": 15000
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     username: ${RABBITMQ_USERNAME:travel}
@@ -37,6 +42,10 @@ notification-service:
 
 notification-messaging:
   enabled: true
+  topic: travel-status-changed
+  exchange: travel.exchange
+  routing-key: status.updated
+  queue: travel.status.updated
 
 service-logging:
   enabled: true
