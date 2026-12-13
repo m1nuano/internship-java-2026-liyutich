@@ -30,7 +30,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 @RestController
-@RequestMapping("/api/travel-requests")
+@RequestMapping("/api/v1/travel-requests")
 @RequiredArgsConstructor
 public class TravelRequestController {
 

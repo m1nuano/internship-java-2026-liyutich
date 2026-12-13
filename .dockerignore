@@ -1,4 +1,5 @@
 .git
+.env
 .idea
 target
 **/target

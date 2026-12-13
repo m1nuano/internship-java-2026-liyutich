@@ -1,0 +1,31 @@
+databaseChangeLog:
+  - changeSet:
+      id: 009-create-user-accounts
+      author: senla
+      changes:
+        - createTable:
+            tableName: user_accounts
+            columns:
+              - column:
+                  name: employee_id
+                  type: bigint
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: password_hash
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: role
+                  type: varchar(16)
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: user_accounts
+            baseColumnNames: employee_id
+            referencedTableName: employees
+            referencedColumnNames: id
+            constraintName: fk_user_accounts_employee
+            onDelete: CASCADE

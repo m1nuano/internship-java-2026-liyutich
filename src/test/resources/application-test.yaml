@@ -8,3 +8,9 @@ spring:
 
 notification-service:
   enabled: false
+
+app:
+  security:
+    admin-password: test-admin-password
+    jwt-secret: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+    token-ttl: 30m

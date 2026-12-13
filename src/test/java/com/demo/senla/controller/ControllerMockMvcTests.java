@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.http.MediaType;
@@ -23,6 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest({TravelRequestController.class, EmployeeController.class})
+@AutoConfigureMockMvc(addFilters = false)
 class ControllerMockMvcTests {
 
     @Autowired private MockMvc mockMvc;
@@ -32,7 +34,7 @@ class ControllerMockMvcTests {
 
     @Test
     void rejectsInvalidDateRangeBeforeCallingService() throws Exception {
-        mockMvc.perform(post("/api/travel-requests")
+        mockMvc.perform(post("/api/v1/travel-requests")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"destination":"Berlin","startDate":"2026-11-20","endDate":"2026-11-19"}
@@ -45,7 +47,7 @@ class ControllerMockMvcTests {
 
     @Test
     void rejectsInvalidEmployeeEmail() throws Exception {
-        mockMvc.perform(post("/api/employees")
+        mockMvc.perform(post("/api/v1/employees")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"fullName":"Test Employee","email":"not-an-email"}
@@ -57,7 +59,7 @@ class ControllerMockMvcTests {
 
     @Test
     void rejectsInvalidPagination() throws Exception {
-        mockMvc.perform(get("/api/travel-requests").param("size", "101"))
+        mockMvc.perform(get("/api/v1/travel-requests").param("size", "101"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Validation failed"));
         verifyNoInteractions(travelRequestService);
@@ -66,7 +68,7 @@ class ControllerMockMvcTests {
     @ParameterizedTest
     @ValueSource(strings = {"UNKNOWN", "CANCELLED"})
     void rejectsUnsupportedStatusInJson(String invalidStatus) throws Exception {
-        mockMvc.perform(post("/api/travel-requests")
+        mockMvc.perform(post("/api/v1/travel-requests")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"destination":"Berlin","startDate":"2026-11-19",
@@ -82,7 +84,7 @@ class ControllerMockMvcTests {
         doThrow(new EntityNotFoundException("Employee not found: 99"))
                 .when(employeeService).transferToDepartmentJdbc(99L, 2L);
 
-        mockMvc.perform(put("/api/employees/jdbc/99/department")
+        mockMvc.perform(put("/api/v1/employees/jdbc/99/department")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"departmentId\":2}"))
                 .andExpect(status().isNotFound())
@@ -94,7 +96,7 @@ class ControllerMockMvcTests {
         given(employeeService.findById(1L))
                 .willThrow(new InvalidDataAccessApiUsageException("Private database details"));
 
-        mockMvc.perform(get("/api/employees/1"))
+        mockMvc.perform(get("/api/v1/employees/1"))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.message").value("Internal server error"));
     }
@@ -103,7 +105,7 @@ class ControllerMockMvcTests {
     void unexpectedErrorReturnsSafeServerError() throws Exception {
         given(employeeService.findById(1L)).willThrow(new IllegalStateException("Private internal details"));
 
-        mockMvc.perform(get("/api/employees/1"))
+        mockMvc.perform(get("/api/v1/employees/1"))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.message").value("Internal server error"));
     }
