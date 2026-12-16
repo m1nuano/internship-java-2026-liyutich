@@ -11,3 +11,6 @@ notification-service:
 
 notification-messaging:
   enabled: false
+  partitions: 1
+  replicas: 1
+  min-in-sync-replicas: 1

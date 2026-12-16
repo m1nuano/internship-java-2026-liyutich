@@ -84,6 +84,22 @@ class TravelRequestApiTests extends PostgresTestContainerConfig {
     }
 
     @Test
+    void updateWithoutStatusKeepsCurrentStatusAndReturnsSavedTimestamp() {
+        TravelRequestDto created = createRequest(TravelRequestStatus.SUBMITTED, "Berlin");
+
+        TravelRequestDto updated = update(created.id(), null, "Paris").getBody();
+        TravelRequestDto saved = restTemplate.getForObject("/api/travel-requests/{id}", TravelRequestDto.class, created.id());
+
+        assertNotNull(updated);
+        assertNotNull(saved);
+        assertEquals("Paris", saved.destination());
+        assertEquals(TravelRequestStatus.SUBMITTED, saved.status());
+        assertEquals(0, historyCount(created.id()));
+        assertTrue(updated.updatedAt().isAfter(created.updatedAt()));
+        assertEquals(saved.updatedAt(), updated.updatedAt());
+    }
+
+    @Test
     void logsEveryStatusChangeAndDoesNotLogUnchangedStatus() {
         TravelRequestDto created = createRequest(TravelRequestStatus.DRAFT, "Berlin");
         double before = metric("travel.requests.status.changed");
@@ -175,7 +191,7 @@ class TravelRequestApiTests extends PostgresTestContainerConfig {
         double before = metric("travel.requests.created");
         TravelRequestDto invalid = new TravelRequestDto(null, Long.MAX_VALUE, departmentId, "Berlin",
                 LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 21), "Visit partner office",
-                null, null, null, new BigDecimal("500.00"));
+                null, null, null, new BigDecimal("500.00"), null);
 
         ResponseEntity<ApiError> response = restTemplate.postForEntity("/api/travel-requests", invalid, ApiError.class);
 
@@ -315,7 +331,7 @@ class TravelRequestApiTests extends PostgresTestContainerConfig {
     private TravelRequestDto request(TravelRequestStatus status, String destination) {
         return new TravelRequestDto(null, employeeId, departmentId, destination,
                 LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 21), "Visit partner office",
-                status, null, null, new BigDecimal("500.00"));
+                status, null, null, new BigDecimal("500.00"), null);
     }
 
     private TravelRequestDto createRequest(TravelRequestStatus status, String destination) {

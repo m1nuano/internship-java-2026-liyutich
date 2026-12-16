@@ -35,6 +35,7 @@ spring:
           notification-service:
             connectTimeout: 1000
             readTimeout: 3000
+            errorDecoder: com.demo.senla.notification.NotificationErrorDecoder
 
 notification-service:
   enabled: true
@@ -42,7 +43,10 @@ notification-service:
 
 notification-messaging:
   enabled: true
-  topic: travel-status-changed
+  topic: ${KAFKA_STATUS_TOPIC:travel-status-changed}
+  partitions: ${KAFKA_STATUS_PARTITIONS:3}
+  replicas: ${KAFKA_STATUS_REPLICAS:3}
+  min-in-sync-replicas: ${KAFKA_STATUS_MIN_IN_SYNC_REPLICAS:2}
   exchange: travel.exchange
   routing-key: status.updated
   queue: travel.status.updated

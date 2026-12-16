@@ -67,7 +67,7 @@ services:
       KAFKA_CFG_LISTENERS: INTERNAL://:9090,CONTROLLER://:9091,EXTERNAL://:9092
       KAFKA_CFG_ADVERTISED_LISTENERS: INTERNAL://kafka-1:9090,EXTERNAL://${KAFKA_ADVERTISED_HOST:-localhost}:${KAFKA_1_EXPOSED_PORT:-9092}
     volumes:
-      - kafka-1:/bitnami/kafk3a
+      - kafka-1:/bitnami/kafka
     healthcheck:
       test: ["CMD", "/opt/bitnami/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "kafka-1:9090"]
       interval: 10s

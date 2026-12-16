@@ -9,10 +9,15 @@ import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,9 +34,15 @@ import java.util.Map;
 
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@AutoConfigureMockMvc
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class TravelStatusPublisherTests extends PostgresTestContainerConfig {
 
@@ -41,6 +52,8 @@ class TravelStatusPublisherTests extends PostgresTestContainerConfig {
     @Container
     private static final RabbitMQContainer RABBIT = new RabbitMQContainer("rabbitmq:4.2-alpine");
 
+    @MockitoBean private NotificationClient notificationClient;
+    @Autowired private MockMvc mockMvc;
     @Autowired private TravelRequestService travelRequestService;
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private RabbitTemplate rabbitTemplate;
@@ -50,6 +63,7 @@ class TravelStatusPublisherTests extends PostgresTestContainerConfig {
     @DynamicPropertySource
     static void configureMessaging(DynamicPropertyRegistry registry) {
         registry.add("notification-messaging.enabled", () -> true);
+        registry.add("notification-service.enabled", () -> true);
         registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
         registry.add("spring.rabbitmq.host", RABBIT::getHost);
         registry.add("spring.rabbitmq.port", RABBIT::getAmqpPort);
@@ -58,14 +72,23 @@ class TravelStatusPublisherTests extends PostgresTestContainerConfig {
     }
 
     @Test
-    void publishesOnlyCommittedStatusChangeToBothBrokers() {
-        Long id = travelRequestService.create(request(TravelRequestStatus.DRAFT)).id();
+    void publishesOnlyCommittedStatusChangesToTheSelectedChannel() throws Exception {
+        Long id = travelRequestService.create(request(TravelRequestStatus.DRAFT, null)).id();
         new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
-            travelRequestService.update(id, request(TravelRequestStatus.REJECTED));
+            travelRequestService.update(id, request(TravelRequestStatus.REJECTED, NotificationChannel.RABBITMQ));
             transaction.setRollbackOnly();
         });
-        travelRequestService.update(id, request(TravelRequestStatus.DRAFT));
-        travelRequestService.update(id, request(TravelRequestStatus.SUBMITTED));
+        updateStatus(id, "DRAFT", "KAFKA");
+        updateStatus(id, "SUBMITTED", "RABBITMQ");
+        updateStatus(id, "APPROVED", "KAFKA");
+
+        Long restId = travelRequestService.create(request(TravelRequestStatus.DRAFT, null)).id();
+        updateStatus(restId, "SUBMITTED", null);
+        var restNotification = ArgumentCaptor.forClass(StatusChangeNotification.class);
+        verify(notificationClient).send(restNotification.capture());
+        verifyNoMoreInteractions(notificationClient);
+        assertEquals(restId, restNotification.getValue().travelRequestId());
+        assertNotNull(restNotification.getValue().eventId());
 
         String rabbitMessage = (String) rabbitTemplate.receiveAndConvert(messagingProperties.queue(), 10_000);
         assertNotNull(rabbitMessage);
@@ -88,14 +111,36 @@ class TravelStatusPublisherTests extends PostgresTestContainerConfig {
                 var records = consumer.poll(Duration.ofMillis(500)).records(partition);
                 assertEquals(1, records.size());
                 assertEquals(id.toString(), records.getFirst().key());
-                assertEquals(rabbitMessage, records.getFirst().value());
+                var kafkaNotification = objectMapper.readValue(records.getFirst().value(), StatusChangeNotification.class);
+                assertEquals(id, kafkaNotification.travelRequestId());
+                assertEquals(TravelRequestStatus.SUBMITTED, kafkaNotification.oldStatus());
+                assertEquals(TravelRequestStatus.APPROVED, kafkaNotification.newStatus());
+                assertNotNull(kafkaNotification.eventId());
+                assertNotEquals(notification.eventId(), kafkaNotification.eventId());
             });
         }
     }
 
-    private TravelRequestDto request(TravelRequestStatus status) {
+    private void updateStatus(Long id, String newStatus, String channel) throws Exception {
+        var body = objectMapper.createObjectNode()
+                .put("destination", "Berlin")
+                .put("startDate", "2026-12-01")
+                .put("endDate", "2026-12-02")
+                .put("purpose", "Visit partner office")
+                .put("status", newStatus);
+        if (channel != null) {
+            body.put("notificationChannel", channel);
+        }
+
+        mockMvc.perform(put("/api/travel-requests/{id}", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.toString()))
+                .andExpect(status().isOk());
+    }
+
+    private TravelRequestDto request(TravelRequestStatus status, NotificationChannel channel) {
         return new TravelRequestDto(null, null, null, "Berlin",
                 LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 2),
-                "Visit partner office", status, null, null, null);
+                "Visit partner office", status, null, null, null, channel);
     }
 }
