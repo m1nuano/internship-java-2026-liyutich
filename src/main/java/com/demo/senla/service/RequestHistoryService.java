@@ -3,6 +3,7 @@ package com.demo.senla.service;
 import com.demo.senla.dto.RequestHistoryDto;
 import com.demo.senla.entity.RequestHistory;
 import com.demo.senla.entity.TravelRequest;
+import com.demo.senla.entity.TravelRequestStatus;
 import com.demo.senla.mapping.RequestHistoryMapper;
 import com.demo.senla.repository.RequestHistoryRepository;
 import com.demo.senla.repository.TravelRequestRepository;
@@ -44,6 +45,14 @@ public class RequestHistoryService {
     @Transactional(readOnly = true)
     public RequestHistoryDto findById(Long id) {
         return requestHistoryMapper.toDto(findEntity(id));
+    }
+
+    public void saveStatusChange(TravelRequest request, TravelRequestStatus oldStatus) {
+        RequestHistory history = new RequestHistory();
+        history.setTravelRequest(request);
+        history.setOldStatus(oldStatus);
+        history.setNewStatus(request.getStatus());
+        requestHistoryRepository.save(history);
     }
 
     public RequestHistoryDto create(RequestHistoryDto dto) {

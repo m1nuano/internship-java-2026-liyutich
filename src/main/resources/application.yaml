@@ -11,6 +11,23 @@ spring:
       ddl-auto: validate
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      retries: 3
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        "[enable.idempotence]": true
+        "[max.block.ms]": 3000
+        "[request.timeout.ms]": 5000
+        "[delivery.timeout.ms]": 15000
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    username: ${RABBITMQ_USERNAME:travel}
+    password: ${RABBITMQ_PASSWORD:travel}
+    connection-timeout: 3s
   cloud:
     openfeign:
       client:
@@ -18,10 +35,21 @@ spring:
           notification-service:
             connectTimeout: 1000
             readTimeout: 3000
+            errorDecoder: com.demo.senla.notification.NotificationErrorDecoder
 
 notification-service:
   enabled: true
   url: ${NOTIFICATION_SERVICE_URL:http://localhost:8081}
+
+notification-messaging:
+  enabled: true
+  topic: ${KAFKA_STATUS_TOPIC:travel-status-changed}
+  partitions: ${KAFKA_STATUS_PARTITIONS:3}
+  replicas: ${KAFKA_STATUS_REPLICAS:3}
+  min-in-sync-replicas: ${KAFKA_STATUS_MIN_IN_SYNC_REPLICAS:2}
+  exchange: travel.exchange
+  routing-key: status.updated
+  queue: travel.status.updated
 
 service-logging:
   enabled: true
@@ -32,6 +60,9 @@ logging:
     com.demo.logging: ${service-logging.level:INFO}
 
 management:
+  health:
+    rabbit:
+      enabled: ${notification-messaging.enabled}
   endpoints:
     web:
       exposure:
