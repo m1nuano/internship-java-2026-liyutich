@@ -19,7 +19,9 @@ services:
     build: .
     ports:
       - "8080:8080"
+      - "127.0.0.1:5005:5005"
     environment:
+      JAVA_TOOL_OPTIONS: "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005"
       DB_URL: jdbc:postgresql://postgres:5432/travel_request_system
       DB_USERNAME: postgres
       DB_PASSWORD: postgres

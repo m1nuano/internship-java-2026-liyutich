@@ -1,5 +1,8 @@
-package com.demo.senla.notification;
+package com.demo.senla.notification.feign;
 
+import com.demo.senla.notification.NotificationChannel;
+import com.demo.senla.notification.StatusChangeNotification;
+import com.demo.senla.notification.StatusPublisher;
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

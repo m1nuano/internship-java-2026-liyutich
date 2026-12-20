@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -17,6 +18,15 @@ class SenlaApplicationTests extends PostgresTestContainerConfig {
 
     @Autowired private JdbcTemplate jdbcTemplate;
     @Autowired private EmployeeJdbcDao employeeJdbcDao;
+
+    @Test
+    void onlyLiquibaseTablesRemainInPublic() {
+        List<String> tables = jdbcTemplate.queryForList("""
+                select table_name from information_schema.tables
+                where table_schema = 'public' order by table_name
+                """, String.class);
+        assertEquals(List.of("databasechangelog", "databasechangeloglock"), tables);
+    }
 
     @Test
     void contextLoadsAndLiquibaseGeneratesRelatedTestDataIds() {
@@ -58,7 +68,7 @@ class SenlaApplicationTests extends PostgresTestContainerConfig {
     private String columnNullable(String tableName, String columnName) {
         return jdbcTemplate.queryForObject("""
                 select is_nullable from information_schema.columns
-                where table_schema = 'public' and table_name = ? and column_name = ?
+                where table_schema = 'travel' and table_name = ? and column_name = ?
                 """, String.class, tableName, columnName);
     }
 

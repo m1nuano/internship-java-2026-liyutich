@@ -3,6 +3,7 @@ package com.demo.senla.exception;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
+import org.postgresql.util.PSQLException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.data.core.PropertyReferenceException;
@@ -90,10 +91,27 @@ public class GlobalExceptionHandler {
         return response(HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error", Map.of());
     }
 
+    @ExceptionHandler(DuplicateFieldException.class)
+    public ResponseEntity<ApiError> handleDuplicateField(DuplicateFieldException exception) {
+        return response(HttpStatus.CONFLICT, "Duplicate value", Map.of(exception.getField(), exception.getMessage()));
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiError> handleConflict(DataIntegrityViolationException exception) {
         log.warn("Data integrity conflict", exception);
-        return response(HttpStatus.CONFLICT, "Data conflicts with a unique or foreign key constraint", Map.of());
+        Map<String, String> errors = Map.of();
+        if (exception.getMostSpecificCause() instanceof PSQLException cause && cause.getServerErrorMessage() != null) {
+            errors = switch (cause.getServerErrorMessage().getConstraint()) {
+                case "uk_employees_email" -> Map.of("email", "Email is already in use");
+                case "uk_departments_code" -> Map.of("code", "Department code is already in use");
+                case "fk_employees_department", "fk_travel_requests_department" ->
+                        Map.of("departmentId", "Department reference conflicts with existing data");
+                case "fk_travel_requests_employee" -> Map.of("employeeId", "Employee reference conflicts with existing data");
+                case "fk_request_history_travel_request" -> Map.of("travelRequestId", "Travel request is referenced by history");
+                case null, default -> Map.of();
+            };
+        }
+        return response(HttpStatus.CONFLICT, "Data conflicts with a unique or foreign key constraint", errors);
     }
 
     @ExceptionHandler(Exception.class)

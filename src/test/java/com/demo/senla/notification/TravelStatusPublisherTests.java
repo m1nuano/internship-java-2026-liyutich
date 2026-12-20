@@ -3,6 +3,7 @@ package com.demo.senla.notification;
 import com.demo.senla.PostgresTestContainerConfig;
 import com.demo.senla.dto.TravelRequestDto;
 import com.demo.senla.entity.TravelRequestStatus;
+import com.demo.senla.notification.feign.NotificationClient;
 import com.demo.senla.service.TravelRequestService;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -40,6 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @AutoConfigureMockMvc
@@ -135,7 +137,8 @@ class TravelStatusPublisherTests extends PostgresTestContainerConfig {
         mockMvc.perform(put("/api/travel-requests/{id}", id)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body.toString()))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.notificationChannel").doesNotHaveJsonPath());
     }
 
     private TravelRequestDto request(TravelRequestStatus status, NotificationChannel channel) {

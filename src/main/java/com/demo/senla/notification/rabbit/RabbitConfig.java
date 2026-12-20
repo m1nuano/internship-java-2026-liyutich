@@ -1,5 +1,6 @@
-package com.demo.senla.notification;
+package com.demo.senla.notification.rabbit;
 
+import com.demo.senla.notification.StatusMessagingProperties;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Declarables;
 import org.springframework.amqp.core.DirectExchange;

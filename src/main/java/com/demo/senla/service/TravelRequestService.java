@@ -94,16 +94,16 @@ public class TravelRequestService {
 
         travelRequestMapper.updateEntity(dto, request);
         setReferences(request, dto.employeeId(), dto.departmentId());
+        travelRequestRepository.flush();
 
-        TravelRequest savedRequest = travelRequestRepository.saveAndFlush(request);
-        if (oldStatus != savedRequest.getStatus()) {
-            requestHistoryService.saveStatusChange(savedRequest, oldStatus);
+        if (oldStatus != request.getStatus()) {
+            requestHistoryService.saveStatusChange(request, oldStatus);
             NotificationChannel channel = Objects.requireNonNullElse(dto.notificationChannel(), NotificationChannel.REST);
             eventPublisher.publishEvent(new TravelRequestStatusChangedEvent(
-                    savedRequest.getId(), oldStatus, savedRequest.getStatus(), UUID.randomUUID(), channel));
+                    request.getId(), oldStatus, request.getStatus(), UUID.randomUUID(), channel));
         }
 
-        return travelRequestMapper.toDto(savedRequest);
+        return travelRequestMapper.toDto(request);
     }
 
     public void delete(Long id) {
@@ -119,7 +119,7 @@ public class TravelRequestService {
     private void setReferences(TravelRequest request, Long employeeId, Long departmentId) {
         if (employeeId == null) {
             request.setEmployee(null);
-        } else {
+        } else if (request.getEmployee() == null || !employeeId.equals(request.getEmployee().getId())) {
             Employee employee = employeeRepository.findById(employeeId)
                     .orElseThrow(() -> new EntityNotFoundException(
                             "Employee not found: " + employeeId));
@@ -128,7 +128,7 @@ public class TravelRequestService {
 
         if (departmentId == null) {
             request.setDepartment(null);
-        } else {
+        } else if (request.getDepartment() == null || !departmentId.equals(request.getDepartment().getId())) {
             Department department = departmentRepository.findById(departmentId)
                     .orElseThrow(() -> new EntityNotFoundException(
                             "Department not found: " + departmentId));

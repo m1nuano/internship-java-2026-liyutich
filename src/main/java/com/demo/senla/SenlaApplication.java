@@ -1,7 +1,7 @@
 package com.demo.senla;
 
-import com.demo.senla.notification.NotificationClient;
 import com.demo.senla.notification.StatusMessagingProperties;
+import com.demo.senla.notification.feign.NotificationClient;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;

@@ -1,5 +1,6 @@
-package com.demo.senla.notification;
+package com.demo.senla.notification.kafka;
 
+import com.demo.senla.notification.StatusMessagingProperties;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.common.config.TopicConfig;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;

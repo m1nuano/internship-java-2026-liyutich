@@ -1,5 +1,9 @@
-package com.demo.senla.notification;
+package com.demo.senla.notification.kafka;
 
+import com.demo.senla.notification.NotificationChannel;
+import com.demo.senla.notification.StatusChangeNotification;
+import com.demo.senla.notification.StatusMessagingProperties;
+import com.demo.senla.notification.StatusPublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;

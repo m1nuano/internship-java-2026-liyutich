@@ -1,4 +1,4 @@
-package com.demo.senla.notification;
+package com.demo.senla.notification.feign;
 
 import feign.Response;
 import feign.codec.ErrorDecoder;
