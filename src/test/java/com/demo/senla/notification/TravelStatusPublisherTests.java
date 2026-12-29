@@ -4,6 +4,8 @@ import com.demo.senla.PostgresTestContainerConfig;
 import com.demo.senla.dto.TravelRequestDto;
 import com.demo.senla.entity.TravelRequestStatus;
 import com.demo.senla.notification.feign.NotificationClient;
+import com.demo.senla.security.AuthService;
+import com.demo.senla.security.SecurityProperties;
 import com.demo.senla.service.TravelRequestService;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -56,6 +58,8 @@ class TravelStatusPublisherTests extends PostgresTestContainerConfig {
 
     @MockitoBean private NotificationClient notificationClient;
     @Autowired private MockMvc mockMvc;
+    @Autowired private AuthService authService;
+    @Autowired private SecurityProperties securityProperties;
     @Autowired private TravelRequestService travelRequestService;
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private RabbitTemplate rabbitTemplate;
@@ -134,7 +138,9 @@ class TravelStatusPublisherTests extends PostgresTestContainerConfig {
             body.put("notificationChannel", channel);
         }
 
-        mockMvc.perform(put("/api/travel-requests/{id}", id)
+        String token = authService.login("admin", securityProperties.adminPassword()).accessToken();
+        mockMvc.perform(put("/api/v1/travel-requests/{id}", id)
+                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body.toString()))
                 .andExpect(status().isOk())

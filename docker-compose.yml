@@ -25,6 +25,9 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/travel_request_system
       DB_USERNAME: postgres
       DB_PASSWORD: postgres
+      SECURITY_ADMIN_PASSWORD: ${SECURITY_ADMIN_PASSWORD:-}
+      JWT_SECRET: ${JWT_SECRET:-}
+      JWT_TTL: ${JWT_TTL:-30m}
       NOTIFICATION_SERVICE_URL: ${NOTIFICATION_SERVICE_URL:-http://notification-service:8081}
       KAFKA_BOOTSTRAP_SERVERS: kafka-1:9090,kafka-2:9090,kafka-3:9090
       RABBITMQ_HOST: rabbitmq

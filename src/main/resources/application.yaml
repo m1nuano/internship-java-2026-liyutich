@@ -45,6 +45,12 @@ notification-service:
   enabled: true
   url: ${NOTIFICATION_SERVICE_URL:http://localhost:8081}
 
+app:
+  security:
+    admin-password: ${SECURITY_ADMIN_PASSWORD:}
+    jwt-secret: ${JWT_SECRET:}
+    token-ttl: ${JWT_TTL:30m}
+
 notification-messaging:
   enabled: true
   topic: ${KAFKA_STATUS_TOPIC:travel-status-changed}
