@@ -7,15 +7,14 @@ import com.demo.senla.dao.specification.TravelRequestSpecificationDao;
 import com.demo.senla.dto.TravelRequestDto;
 import com.demo.senla.entity.Department;
 import com.demo.senla.entity.Employee;
-import com.demo.senla.entity.RequestHistory;
 import com.demo.senla.entity.TravelRequest;
 import com.demo.senla.entity.TravelRequestStatus;
 import com.demo.senla.mapping.TravelRequestMapper;
 import com.demo.senla.metrics.TravelRequestCreatedEvent;
 import com.demo.senla.metrics.TravelRequestStatusChangedEvent;
+import com.demo.senla.notification.NotificationChannel;
 import com.demo.senla.repository.DepartmentRepository;
 import com.demo.senla.repository.EmployeeRepository;
-import com.demo.senla.repository.RequestHistoryRepository;
 import com.demo.senla.repository.TravelRequestRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +25,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -33,7 +34,7 @@ import java.util.List;
 public class TravelRequestService {
 
     private final TravelRequestRepository travelRequestRepository;
-    private final RequestHistoryRepository requestHistoryRepository;
+    private final RequestHistoryService requestHistoryService;
     private final EmployeeRepository employeeRepository;
     private final DepartmentRepository departmentRepository;
     private final TravelRequestMapper travelRequestMapper;
@@ -84,7 +85,8 @@ public class TravelRequestService {
     }
 
     public TravelRequestDto update(Long id, TravelRequestDto dto) {
-        TravelRequest request = findEntity(id);
+        TravelRequest request = travelRequestRepository.findForUpdateById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Travel request not found: " + id));
         TravelRequestStatus oldStatus = request.getStatus();
         if (oldStatus == TravelRequestStatus.APPROVED || oldStatus == TravelRequestStatus.REJECTED) {
             throw new IllegalArgumentException("Travel request in status " + oldStatus + " cannot be changed");
@@ -92,19 +94,16 @@ public class TravelRequestService {
 
         travelRequestMapper.updateEntity(dto, request);
         setReferences(request, dto.employeeId(), dto.departmentId());
+        travelRequestRepository.flush();
 
-        TravelRequest savedRequest = travelRequestRepository.save(request);
-        if (oldStatus != savedRequest.getStatus()) {
-            RequestHistory history = new RequestHistory();
-            history.setTravelRequest(savedRequest);
-            history.setOldStatus(oldStatus);
-            history.setNewStatus(savedRequest.getStatus());
-            requestHistoryRepository.save(history);
+        if (oldStatus != request.getStatus()) {
+            requestHistoryService.saveStatusChange(request, oldStatus);
+            NotificationChannel channel = Objects.requireNonNullElse(dto.notificationChannel(), NotificationChannel.REST);
             eventPublisher.publishEvent(new TravelRequestStatusChangedEvent(
-                    savedRequest.getId(), oldStatus, savedRequest.getStatus()));
+                    request.getId(), oldStatus, request.getStatus(), UUID.randomUUID(), channel));
         }
 
-        return travelRequestMapper.toDto(savedRequest);
+        return travelRequestMapper.toDto(request);
     }
 
     public void delete(Long id) {
@@ -120,7 +119,7 @@ public class TravelRequestService {
     private void setReferences(TravelRequest request, Long employeeId, Long departmentId) {
         if (employeeId == null) {
             request.setEmployee(null);
-        } else {
+        } else if (request.getEmployee() == null || !employeeId.equals(request.getEmployee().getId())) {
             Employee employee = employeeRepository.findById(employeeId)
                     .orElseThrow(() -> new EntityNotFoundException(
                             "Employee not found: " + employeeId));
@@ -129,7 +128,7 @@ public class TravelRequestService {
 
         if (departmentId == null) {
             request.setDepartment(null);
-        } else {
+        } else if (request.getDepartment() == null || !departmentId.equals(request.getDepartment().getId())) {
             Department department = departmentRepository.findById(departmentId)
                     .orElseThrow(() -> new EntityNotFoundException(
                             "Department not found: " + departmentId));

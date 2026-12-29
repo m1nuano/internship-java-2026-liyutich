@@ -1,7 +1,9 @@
 package com.demo.senla.dto;
 
 import com.demo.senla.entity.TravelRequestStatus;
+import com.demo.senla.notification.NotificationChannel;
 import com.demo.senla.validator.DateRange;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -23,6 +25,7 @@ public record TravelRequestDto(
         TravelRequestStatus status,
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
-        @DecimalMin("0.0") BigDecimal estimatedCost
+        @DecimalMin("0.0") BigDecimal estimatedCost,
+        @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) NotificationChannel notificationChannel
 ) {
 }

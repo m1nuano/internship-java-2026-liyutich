@@ -14,6 +14,8 @@ import java.util.List;
 public interface EmployeeRepository extends JpaRepository<Employee, Long>,
         JpaSpecificationExecutor<Employee>, QueryByExampleExecutor<Employee> {
 
+    boolean existsByEmail(String email);
+
     @EntityGraph(attributePaths = "department")
     Page<Employee> findAll(Pageable pageable);
 

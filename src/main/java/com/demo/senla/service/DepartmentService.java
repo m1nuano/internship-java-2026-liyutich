@@ -4,6 +4,7 @@ import com.demo.senla.dao.nativequery.DepartmentRequestStatistics;
 import com.demo.senla.dao.nativequery.DepartmentStatisticsRepository;
 import com.demo.senla.dto.DepartmentDto;
 import com.demo.senla.entity.Department;
+import com.demo.senla.exception.DuplicateFieldException;
 import com.demo.senla.mapping.DepartmentMapper;
 import com.demo.senla.repository.DepartmentRepository;
 import jakarta.persistence.EntityNotFoundException;
@@ -50,8 +51,11 @@ public class DepartmentService {
     }
 
     public DepartmentDto create(DepartmentDto dto) {
-        Department department = departmentMapper.toEntity(dto);
+        if (departmentRepository.existsByCode(dto.code())) {
+            throw new DuplicateFieldException("code", "Department code is already in use");
+        }
 
+        Department department = departmentMapper.toEntity(dto);
         return departmentMapper.toDto(departmentRepository.save(department));
     }
 
