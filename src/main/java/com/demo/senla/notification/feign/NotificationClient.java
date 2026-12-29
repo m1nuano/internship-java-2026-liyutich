@@ -1,5 +1,6 @@
-package com.demo.senla.notification;
+package com.demo.senla.notification.feign;
 
+import com.demo.senla.notification.StatusChangeNotification;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;

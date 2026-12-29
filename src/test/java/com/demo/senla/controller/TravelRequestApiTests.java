@@ -5,6 +5,7 @@ import com.demo.senla.PostgresTestContainerConfig;
 import com.demo.senla.dto.DepartmentDto;
 import com.demo.senla.dto.DepartmentTransferRequest;
 import com.demo.senla.dto.EmployeeDto;
+import com.demo.senla.dto.EmployeeJdbcCreateRequest;
 import com.demo.senla.dto.LoginRequest;
 import com.demo.senla.dto.LoginResponse;
 import com.demo.senla.dto.TravelRequestDto;
@@ -12,11 +13,15 @@ import com.demo.senla.entity.TravelRequestStatus;
 import com.demo.senla.exception.ApiError;
 import com.demo.senla.security.SecurityProperties;
 import com.demo.senla.service.TravelRequestService;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
@@ -48,6 +53,7 @@ class TravelRequestApiTests extends PostgresTestContainerConfig {
     @Autowired private TestRestTemplate restTemplate;
     @Autowired private JdbcTemplate jdbcTemplate;
     @Autowired private TravelRequestService travelRequestService;
+    @Autowired private EntityManagerFactory entityManagerFactory;
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private ServiceLoggingAspect loggingAspect;
 
@@ -84,6 +90,49 @@ class TravelRequestApiTests extends PostgresTestContainerConfig {
     }
 
     @Test
+    void duplicateDepartmentCodeDoesNotConsumeId() {
+        DepartmentDto first = createDepartment("Marketing", "111");
+        ResponseEntity<ApiError> duplicate = restTemplate.postForEntity("/api/v1/departments",
+                new DepartmentDto(null, "Sales", "111"), ApiError.class);
+
+        assertEquals(HttpStatus.CONFLICT, duplicate.getStatusCode());
+        assertNotNull(duplicate.getBody());
+        assertTrue(duplicate.getBody().errors().containsKey("code"));
+        assertEquals(first.id() + 1, createDepartment("Sales", "222").id());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/employees", "/api/v1/employees/jdbc-template"})
+    void rejectedEmployeeCreationDoesNotConsumeId(String url) {
+        ResponseEntity<ApiError> duplicate = restTemplate.postForEntity(url,
+                new EmployeeJdbcCreateRequest("Ivan", "api@example.com", "Manager", departmentId), ApiError.class);
+        assertEquals(HttpStatus.CONFLICT, duplicate.getStatusCode());
+        assertNotNull(duplicate.getBody());
+        assertTrue(duplicate.getBody().errors().containsKey("email"));
+
+        ResponseEntity<ApiError> missingDepartment = restTemplate.postForEntity(url,
+                new EmployeeJdbcCreateRequest("Ivan", "ivan@example.com", "Manager", Long.MAX_VALUE), ApiError.class);
+        assertEquals(HttpStatus.NOT_FOUND, missingDepartment.getStatusCode());
+
+        ResponseEntity<EmployeeDto> created = restTemplate.postForEntity("/api/v1/employees",
+                new EmployeeDto(null, "Ivan", "ivan@example.com", "Manager", departmentId, null), EmployeeDto.class);
+        assertEquals(HttpStatus.CREATED, created.getStatusCode());
+        assertNotNull(created.getBody());
+        assertEquals(employeeId + 1, created.getBody().id());
+    }
+
+    @Test
+    void duplicateCodeOnUpdateReturnsConflictingField() {
+        DepartmentDto sales = createDepartment("Sales", "222");
+        ResponseEntity<ApiError> response = restTemplate.exchange("/api/v1/departments/{id}", HttpMethod.PUT,
+                new HttpEntity<>(new DepartmentDto(null, "Sales", "ENG")), ApiError.class, sales.id());
+
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().errors().containsKey("code"));
+    }
+
+    @Test
     void createsDraftRequestAndIncrementsCreatedMetric() {
         double before = metric("travel.requests.created");
         TravelRequestDto created = createRequest(null, "Berlin");
@@ -98,6 +147,37 @@ class TravelRequestApiTests extends PostgresTestContainerConfig {
                 "select status from travel_requests where id = ?", String.class, created.id()));
         assertEquals(before + 1, metric("travel.requests.created"));
         assertEquals(0, historyCount(created.id()));
+    }
+
+    @Test
+    void changingStatusDoesNotReloadEmployeeOrDepartment() {
+        TravelRequestDto created = createRequest(TravelRequestStatus.DRAFT, "Berlin");
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+
+        ResponseEntity<TravelRequestDto> response = update(created.id(), TravelRequestStatus.SUBMITTED, "Berlin");
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(3, statistics.getPrepareStatementCount());
+        assertNotNull(response.getBody());
+        assertEquals(employeeId, response.getBody().employeeId());
+        assertEquals(departmentId, response.getBody().departmentId());
+    }
+
+    @Test
+    void updateWithoutStatusKeepsCurrentStatusAndReturnsSavedTimestamp() {
+        TravelRequestDto created = createRequest(TravelRequestStatus.SUBMITTED, "Berlin");
+
+        TravelRequestDto updated = update(created.id(), null, "Paris").getBody();
+        TravelRequestDto saved = restTemplate.getForObject("/api/v1/travel-requests/{id}", TravelRequestDto.class, created.id());
+
+        assertNotNull(updated);
+        assertNotNull(saved);
+        assertEquals("Paris", saved.destination());
+        assertEquals(TravelRequestStatus.SUBMITTED, saved.status());
+        assertEquals(0, historyCount(created.id()));
+        assertTrue(updated.updatedAt().isAfter(created.updatedAt()));
+        assertEquals(saved.updatedAt(), updated.updatedAt());
     }
 
     @Test
@@ -192,7 +272,7 @@ class TravelRequestApiTests extends PostgresTestContainerConfig {
         double before = metric("travel.requests.created");
         TravelRequestDto invalid = new TravelRequestDto(null, Long.MAX_VALUE, departmentId, "Berlin",
                 LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 21), "Visit partner office",
-                null, null, null, new BigDecimal("500.00"));
+                null, null, null, new BigDecimal("500.00"), null);
 
         ResponseEntity<ApiError> response = restTemplate.postForEntity("/api/v1/travel-requests", invalid, ApiError.class);
 
@@ -332,7 +412,7 @@ class TravelRequestApiTests extends PostgresTestContainerConfig {
     private TravelRequestDto request(TravelRequestStatus status, String destination) {
         return new TravelRequestDto(null, employeeId, departmentId, destination,
                 LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 21), "Visit partner office",
-                status, null, null, new BigDecimal("500.00"));
+                status, null, null, new BigDecimal("500.00"), null);
     }
 
     private TravelRequestDto createRequest(TravelRequestStatus status, String destination) {

@@ -9,6 +9,7 @@ import com.demo.senla.dto.EmployeeDto;
 import com.demo.senla.dto.EmployeeJdbcCreateRequest;
 import com.demo.senla.entity.Department;
 import com.demo.senla.entity.Employee;
+import com.demo.senla.exception.DuplicateFieldException;
 import com.demo.senla.mapping.EmployeeMapper;
 import com.demo.senla.repository.DepartmentRepository;
 import com.demo.senla.repository.EmployeeRepository;
@@ -65,9 +66,7 @@ public class EmployeeService {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void transferToDepartmentJdbc(Long employeeId, Long departmentId) {
-        if (!departmentRepository.existsById(departmentId)) {
-            throw new EntityNotFoundException("Department not found: " + departmentId);
-        }
+        checkDepartmentExists(departmentId);
         int updatedEmployees = employeeJdbcDao.transferToDepartment(employeeId, departmentId);
         if (updatedEmployees == 0) {
             throw new EntityNotFoundException("Employee not found: " + employeeId);
@@ -80,6 +79,8 @@ public class EmployeeService {
     }
 
     public Long createJdbcTemplate(EmployeeJdbcCreateRequest request) {
+        checkDepartmentExists(request.departmentId());
+        checkEmailAvailable(request.email());
         return employeeJdbcTemplateDao.createEmployee(
                 request.fullName(), request.email(), request.position(), request.departmentId());
     }
@@ -107,6 +108,7 @@ public class EmployeeService {
     public EmployeeDto create(EmployeeDto dto) {
         Employee employee = employeeMapper.toEntity(dto);
         setDepartment(employee, dto.departmentId());
+        checkEmailAvailable(dto.email());
 
         return employeeMapper.toDto(employeeRepository.save(employee));
     }
@@ -127,6 +129,18 @@ public class EmployeeService {
     private Employee findEntity(Long id) {
         return employeeRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Employee not found: " + id));
+    }
+
+    private void checkEmailAvailable(String email) {
+        if (employeeRepository.existsByEmail(email)) {
+            throw new DuplicateFieldException("email", "Email is already in use");
+        }
+    }
+
+    private void checkDepartmentExists(Long departmentId) {
+        if (!departmentRepository.existsById(departmentId)) {
+            throw new EntityNotFoundException("Department not found: " + departmentId);
+        }
     }
 
     private void setDepartment(Employee employee, Long departmentId) {

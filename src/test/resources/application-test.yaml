@@ -14,3 +14,9 @@ app:
     admin-password: test-admin-password
     jwt-secret: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
     token-ttl: 30m
+
+notification-messaging:
+  enabled: false
+  partitions: 1
+  replicas: 1
+  min-in-sync-replicas: 1
